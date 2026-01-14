@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Modern Video Downloader</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .loader {
+            border-top-color: #3498db;
+            -webkit-animation: spinner 1.5s linear infinite;
+            animation: spinner 1.5s linear infinite;
+        }
+        @keyframes spinner {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen flex items-center justify-center p-4">
+
+    <div class="bg-gray-800 p-8 rounded-2xl shadow-2xl w-full max-w-lg border border-gray-700">
+        <!-- Заголовок -->
+        <div class="text-center mb-8">
+            <h1 class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-600">
+                Media Saver
+            </h1>
+            <p class="text-gray-400 text-sm mt-2">Скачивайте видео с YouTube & Shorts</p>
+        </div>
+
+        <!-- Форма ввода -->
+        <div class="space-y-4">
+            <div class="relative">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                    <i class="fa-brands fa-youtube text-gray-500"></i>
+                </div>
+                <input type="text" id="urlInput" 
+                    class="block w-full pl-10 pr-3 py-3 border border-gray-600 rounded-xl leading-5 bg-gray-700 text-gray-100 placeholder-gray-400 focus:outline-none focus:bg-gray-600 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 sm:text-sm transition duration-150 ease-in-out" 
+                    placeholder="Вставьте ссылку на видео...">
+            </div>
+
+            <button onclick="getVideoInfo()" id="searchBtn"
+                class="w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-xl text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition duration-150 transform hover:scale-[1.02]">
+                Найти видео
+            </button>
+        </div>
+
+        <!-- Лоадер -->
+        <div id="loader" class="hidden mt-6 flex justify-center">
+            <div class="loader ease-linear rounded-full border-4 border-t-4 border-gray-200 h-10 w-10"></div>
+        </div>
+
+        <!-- Результат -->
+        <div id="resultArea" class="hidden mt-8 transition-opacity duration-500 opacity-0">
+            <div class="bg-gray-700 rounded-xl overflow-hidden shadow-lg">
+                <img id="thumbnail" src="" alt="Thumbnail" class="w-full h-48 object-cover">
+                <div class="p-4">
+                    <h3 id="videoTitle" class="font-semibold text-lg truncate mb-1">Title</h3>
+                    <p id="videoDuration" class="text-gray-400 text-xs mb-4">Duration</p>
+                    
+                    <form action="/download" method="post" onsubmit="showDownloadLoader()">
+                        <input type="hidden" name="url" id="hiddenUrl">
+                        
+                        <label class="block text-xs text-gray-400 mb-1">Выберите качество:</label>
+                        <select name="quality" id="qualitySelect" 
+                            class="block w-full py-2 px-3 border border-gray-600 bg-gray-600 rounded-lg text-white sm:text-sm focus:outline-none mb-4">
+                            <!-- Опции будут добавлены через JS -->
+                        </select>
+
+                        <button type="submit" id="downloadBtn"
+                            class="w-full py-2 px-4 border border-transparent text-sm font-bold rounded-lg text-white bg-green-600 hover:bg-green-700 transition duration-150 flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-download"></i> Скачать MP4
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        
+        <p id="statusMsg" class="text-center text-sm text-gray-400 mt-4"></p>
+    </div>
+
+    <script>
+        async function getVideoInfo() {
+            const url = document.getElementById('urlInput').value;
+            const loader = document.getElementById('loader');
+            const resultArea = document.getElementById('resultArea');
+            const searchBtn = document.getElementById('searchBtn');
+            const statusMsg = document.getElementById('statusMsg');
+
+            if (!url) return;
+
+            // UI Reset
+            resultArea.classList.add('hidden');
+            resultArea.classList.remove('opacity-100');
+            statusMsg.innerText = "";
+            loader.classList.remove('hidden');
+            searchBtn.disabled = true;
+            searchBtn.classList.add('opacity-50');
+
+            try {
+                const response = await fetch('/api/info', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: url })
+                });
+                
+                const data = await response.json();
+
+                if (response.ok) {
+                    document.getElementById('thumbnail').src = data.thumbnail;
+                    document.getElementById('videoTitle').innerText = data.title;
+                    document.getElementById('videoDuration').innerText = data.duration || '';
+                    document.getElementById('hiddenUrl').value = url;
+
+                    const select = document.getElementById('qualitySelect');
+                    select.innerHTML = '';
+                    
+                    // Добавляем опции. Можно добавить фильтрацию дублей.
+                    // Упростим список для красоты: 1080p, 720p и т.д.
+                    const resolutions = [1080, 720, 480, 360];
+                    resolutions.forEach(res => {
+                        const opt = document.createElement('option');
+                        opt.value = res;
+                        opt.innerText = `${res}p (Видео + Звук)`;
+                        select.appendChild(opt);
+                    });
+
+                    resultArea.classList.remove('hidden');
+                    // Небольшая задержка для анимации
+                    setTimeout(() => resultArea.classList.add('opacity-100'), 50);
+                } else {
+                    statusMsg.innerText = "Ошибка: " + (data.error || "Не удалось найти видео");
+                    statusMsg.classList.add("text-red-500");
+                }
+            } catch (error) {
+                statusMsg.innerText = "Ошибка сети";
+            } finally {
+                loader.classList.add('hidden');
+                searchBtn.disabled = false;
+                searchBtn.classList.remove('opacity-50');
+            }
+        }
+
+        function showDownloadLoader() {
+            const btn = document.getElementById('downloadBtn');
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Обработка...';
+            btn.classList.add('opacity-75', 'cursor-not-allowed');
+            // Примечание: так как это обычная форма submit, страница не перезагрузится, 
+            // но браузер начнет скачивание. Кнопку можно сбросить через тайм-аут.
+            setTimeout(() => {
+                btn.innerHTML = '<i class="fa-solid fa-check"></i> Готово';
+                setTimeout(() => {
+                    btn.innerHTML = '<i class="fa-solid fa-download"></i> Скачать MP4';
+                    btn.classList.remove('opacity-75', 'cursor-not-allowed');
+                }, 3000);
+            }, 5000); // Имитация ожидания начала загрузки
+        }
+    </script>
+</body>
+</html>
